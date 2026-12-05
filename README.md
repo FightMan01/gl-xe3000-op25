@@ -19,7 +19,7 @@ GL's actual GUI (the compiled Vue.js frontend, package `gl-oui-www` in the origi
 - **gl-hw-info** (kernel) - recreates GL's `/proc/gl-hw-info` identity files (MAC, DDNS id, serials, country, device certificate/key) from the XE3000 factory partition
 - **gl-network-quality** - the 4.11 Network Quality page backend: a ubus daemon that probes the WAN gateway, internet target and DNS once a second, keeps the 30-minute reliability history, samples the active WAN counters, and drives the Cloudflare speedtest with the stock `curl` client
 - **gl-repeater** - WiFi repeater/bridge mode uplink, using a STA interface + double-NAT so it also works against WPA2/3-Enterprise networks (eduroam and the like), which WDS-based repeating never does
-- **openwrt-patches** - the handful of kernel/package patches this needs: turning off PCIe port power management (stops a reset loop on this hardware) and a small lua-cjson patch so an empty list serializes as `[]` instead of `{}`
+- **openwrt-patches** - the handful of patches this needs, applied to a fresh checkout by `openwrt-patches/apply_to_checkout.py`: turning off PCIe port power management (stops a reset loop on this hardware), enabling AF_KCM for OVPN-DCO, and a small lua-cjson patch so an empty list serializes as `[]` instead of `{}`. The first two edit the OpenWrt tree itself, not the kernel source - they cannot live in `target/linux/mediatek/patches-*/`, see the script's docstring
 - **build-config** - misc build-time package config (ksmbd, GoodCloud)
 - **tools/backup-gl-ui.sh** - pulls the GL GUI files off a router that's still on stock firmware, so you can restore them after flashing
 
@@ -67,13 +67,13 @@ You'll need a real OpenWrt source checkout, not just the SDK - the kernel patche
    ./scripts/feeds update -a
    ./scripts/feeds install -a
    ```
-3. Apply the kernel patches - copy the files into whichever `target/linux/mediatek/patches-*/` directory matches your tree's kernel version:
+3. Apply the port's patches - one script covers all three:
    ```
-   cp openwrt-patches/mediatek-filogic/*.patch target/linux/mediatek/patches-6.18/
+   python3 openwrt-patches/apply_to_checkout.py /path/to/openwrt
    ```
-4. Apply the `lua-cjson` patch against that package's own `patches/` directory (typically `feeds/packages/utils/lua-cjson/patches/`).
-5. `make menuconfig` - Target System: MediaTek Ralink/Filogic, Subtarget: filogic, Target Profile: GL.iNet GL-XE3000. Under Network, select `gl-oui-rpc`, `gl-oui-runtime`, `gl-cellular`, `gl-mcu`, `gl-repeater`, `gl-cloud`, `kmod-gl-hw-info`, `rtty-openssl` and `lua-eco-mqtt`, plus `mwan3-nft` (not the official `mwan3`, which is iptables-based and conflicts with it) and `wpad-full` if they aren't already pulled in as dependencies.
-6. `make -j$(nproc) V=s`
+   Run it after the feeds are installed (step 2). The two `mediatek-filogic` patches modify the OpenWrt tree itself (the device DTS and the filogic kernel config), not the kernel source - do **not** copy them into `target/linux/mediatek/patches-*/`: that directory is applied to the kernel tree, where the patch paths do not exist and the build dies at kernel prepare with "No file to patch". The script applies them with `patch -p1`, skips anything already applied, and installs the `lua-cjson` empty-array sentinel into the feed's lua-cjson package as `patches/950-gl-empty-array.patch` (`feeds/packages/lang/lua/lua-cjson` on current trees; older trees had it under `utils/`).
+4. `make menuconfig` - Target System: MediaTek Ralink/Filogic, Subtarget: filogic, Target Profile: GL.iNet GL-XE3000. Under Network, select `gl-oui-rpc`, `gl-oui-runtime`, `gl-cellular`, `gl-mcu`, `gl-repeater`, `gl-cloud`, `kmod-gl-hw-info`, `rtty-openssl` and `lua-eco-mqtt`, plus `mwan3-nft` (not the official `mwan3`, which is iptables-based and conflicts with it) and `wpad-full` if they aren't already pulled in as dependencies.
+5. `make -j$(nproc) V=s`
 
 The resulting `*-sysupgrade.bin` under `bin/targets/mediatek/filogic/` is what you flash per the [Flashing](#flashing) section above.
 
