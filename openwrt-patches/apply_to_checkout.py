@@ -7,7 +7,7 @@ copied into target/linux/mediatek/patches-6.18/: that directory is applied to
 the kernel tree, where these paths do not exist and the build dies at kernel
 prepare with "No file to patch".  This script applies them to the checkout
 with patch -p1 and installs the lua-cjson sentinel patch into the packages
-feed's lua-cjson package.
+feed's lua-cjson package and the netifd vlan patch into the netifd package.
 
 Every step is idempotent: it is skipped when its marker is already present.
 
@@ -31,6 +31,9 @@ DTSI_PATCH = HERE / "mediatek-filogic/971-disable-pcie-port-pm-for-xe3000-rm520n
 KCONFIG = "target/linux/mediatek/filogic/config-6.18"
 KCONFIG_MARKER = "CONFIG_AF_KCM=y"
 KCONFIG_PATCH = HERE / "mediatek-filogic/972-enable-af-kcm-for-ovpn-dco.patch"
+
+NETIFD_PATCH = HERE / "netifd/100-vlan-tolerate-driver-created-netdev.patch"
+NETIFD_DIR = "package/network/config/netifd/patches"
 
 CJSON_PATCH = HERE / "lua-cjson/950-gl-empty-array.patch"
 CJSON_MARKER = "empty_array"
@@ -89,6 +92,18 @@ def main():
         target.parent.mkdir(exist_ok=True)
         shutil.copyfile(CJSON_PATCH, target)
         print(f"installed {CJSON_PATCH.name} -> {target.relative_to(checkout)}")
+
+    # 4. netifd: a driver-created QMAP netdev (rmnet_mhi0.1) is looked up as a
+    #    legacy VLAN of rmnet_mhi0.  Since 2026.11 netifd fails the claim when
+    #    the 8021q add is refused; accept the netdev if it already exists.
+    ndir = checkout / NETIFD_DIR
+    target = ndir / NETIFD_PATCH.name
+    if target.exists():
+        print(f"skip   {NETIFD_PATCH.name} (already installed)")
+    else:
+        ndir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(NETIFD_PATCH, target)
+        print(f"installed {NETIFD_PATCH.name} -> {target.relative_to(checkout)}")
 
 
 if __name__ == "__main__":

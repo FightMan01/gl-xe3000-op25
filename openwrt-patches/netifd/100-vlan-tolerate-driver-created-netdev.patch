@@ -1,0 +1,24 @@
+--- a/vlan.c
++++ b/vlan.c
+@@ -12,6 +12,7 @@
+  * GNU General Public License for more details.
+  */
+ #include <errno.h>
++#include <net/if.h>
+ #include <string.h>
+ #include <stdlib.h>
+ #include <stdio.h>
+@@ -126,9 +127,11 @@
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	/* tolerate a vlan device left behind by a previous netifd run */
++	/* tolerate a vlan device left behind by a previous netifd run, or one
++	 * a driver created itself (QMAP rmnet_mhiX.N): the 8021q add is
++	 * refused there, but the netdev is present and usable */
+ 	if (system_vlan_add(vldev->dep.dev, vldev->id) < 0 &&
+-	    errno != EEXIST) {
++	    errno != EEXIST && !if_nametoindex(vldev->dev.ifname)) {
+ 		ret = -1;
+ 		goto release;
+ 	}
