@@ -15,13 +15,18 @@ include $(TOPDIR)/rules.mk
 # a bug that produced a data call which came up, completed a DHCP lease, and
 # then carried nothing.
 #
-# A newer Quectel build exists (V1.4, sources dated 2025-08-11, and it ships a
-# User Guide that V1.3.8 never had), but Quectel only releases it through a
-# support ticket, so it cannot be built from a feed. Ask for it - and expect
-# to re-audit these fixes against it, since V1.4 rewrote mhi_main.c and
-# mhi_pm.c heavily.
+# Quectel released V1.7.0 afterwards (bundle obtained 2026-11, ships the User
+# Guide 1.3.8 never had).  A full upgrade was evaluated and NOT taken: its
+# documented kernel support stops at 6.12 (6.18 only works via this tree's own
+# adaptations), it disables the TX-aggregation hrtimer the GRO/backlog tuning
+# below was built around, and it keeps the QMAP flow-control stub, so it would
+# remove none of the local fixes.  The one piece worth having was backported:
+# the V1.5.1 mhi_uci.c DL-ring fixes (recycle race in the inbound pre-queue
+# window + out-of-bounds index), taken from the V1.7.0 sources at r5.  The
+# V1.7.0 mhi_uci.c debug-log default (MHI_MSG_LVL_VERBOSE) and its __weak
+# termios prototypes were deliberately left out.
 PKG_VERSION:=1.3.8
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 
 include $(INCLUDE_DIR)/kernel.mk
 include $(INCLUDE_DIR)/package.mk
@@ -53,6 +58,13 @@ define KernelPackage/pcie_mhi/description
      that was stopped when the reset ran does not stay stopped
    - release/acquire ordering on the ring rp, so the producer cannot reuse a
      slot before the consumer has finished reading it
+   - backport of Quectel V1.5.1's mhi_uci control-channel fixes (from the
+     V1.7.0 sources): the DL ring keeps separate read/write pointers, a
+     queue_inbound guard stops the recycle path from double-queueing slots
+     during the inbound pre-queue window, and the recycle tops up the
+     descriptors that are actually free instead of re-queueing one slot
+     derived from a stale per-buffer index (fixes the FAE-236690/FAE-239337
+     race and the out-of-bounds index 31 access)
   Exposes /dev/mhi_QMI0 (QMI control) and rmnet_mhi0/rmnet_mhi0.1 (QMAP
   data). Self-contained: does not use the mainline mhi bus, so no
   kmod-mhi-* package may be installed alongside it - mainline
